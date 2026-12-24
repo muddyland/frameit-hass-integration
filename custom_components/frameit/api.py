@@ -313,8 +313,11 @@ class FrameITClient:
                 allow_redirects=False,
                 timeout=aiohttp.ClientTimeout(total=15),
             )
-        except aiohttp.ClientError as exc:
-            raise FrameITConnectionError(str(exc)) from exc
+            # The timeout covers the body too, so it is read in here. The
+            # calls below use what this has read.
+            await resp.read()
+        except (aiohttp.ClientError, TimeoutError) as exc:
+            raise FrameITConnectionError(_reason(exc)) from exc
 
         if resp.status == 401:
             raise FrameITAuthError(

@@ -201,6 +201,36 @@ async def test_now_playing_uses_its_own_token(client, server):
     assert b"Alien" in body
 
 
+def _now_playing_times_out(waiting_for: str):
+    """Make the now-playing POST run into its timeout, and no other request.
+
+    That timeout covers the whole exchange, so it can also strike when the
+    status line is already there and the rest of the answer is not.
+    """
+    owner, name = {
+        "answer": (aiohttp.ClientSession, "post"),
+        "body": (aiohttp.ClientResponse, "read"),
+    }[waiting_for]
+    original = getattr(owner, name)
+
+    async def _call(self, *args, **kwargs):
+        url = args[0] if waiting_for == "answer" else self.url
+        if str(url).endswith("/api/now-playing"):
+            raise TimeoutError
+        return await original(self, *args, **kwargs)
+
+    return patch.object(owner, name, _call)
+
+
+@pytest.mark.parametrize("waiting_for", ["answer", "body"])
+async def test_a_now_playing_timeout_is_a_connection_error(client, waiting_for):
+    with (
+        _now_playing_times_out(waiting_for),
+        pytest.raises(FrameITConnectionError, match="TimeoutError"),
+    ):
+        await client.post_now_playing("webhook-token", "playing")
+
+
 async def test_the_v1_client_recognises_a_v2_server(server):
     v1 = FrameITApiClient(server.url, MOCK_USERNAME, MOCK_PASSWORD)
     try:
@@ -493,3 +523,23 @@ async def test_a_revoked_token_makes_entities_unavailable(hass: HomeAssistant, s
     await hass.config_entries.async_reload(ENTRY_ID)
     assert entry.state is ConfigEntryState.SETUP_ERROR
     assert "API token" in entry.reason
+
+
+@pytest.mark.parametrize("waiting_for", ["answer", "body"])
+async def test_a_now_playing_timeout_does_not_fail_the_setup(
+    hass: HomeAssistant, server, caplog, waiting_for
+):
+    """The first report is part of the setup, after the platforms are in place."""
+    hass.states.async_set("media_player.x", "playing", {"media_title": "Alien"})
+    options = {**OPTIONS, "now_playing_source": "media_player.x"}
+    with _now_playing_times_out(waiting_for):
+        entry = await _setup(hass, _v2_data(server), options=options)
+    assert entry.state is ConfigEntryState.LOADED
+    assert "Could not report now-playing to FrameIT: TimeoutError" in caplog.text
+
+    # The next change on the player is reported as usual.
+    server.requests.clear()
+    hass.states.async_set("media_player.x", "playing", {"media_title": "Aliens"})
+    await hass.async_block_till_done()
+    [body] = server.sent("POST", "/api/now-playing")
+    assert b"Aliens" in body
