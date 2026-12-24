@@ -10,6 +10,9 @@ stages:
     - saas-linux-small-amd64
   before_script:
     - pip install --quiet -r requirements_test.txt
+    # Pins an older Home Assistant than requirements_test.txt does, so it goes
+    # in without its dependencies.
+    - pip install --quiet --no-deps -r requirements_phacc.txt
 
 # ── Lint ───────────────────────────────────────────────────────────────────
 

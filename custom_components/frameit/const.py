@@ -5,6 +5,9 @@ DOMAIN = "frameit"
 CONF_URL = "url"
 CONF_USERNAME = "username"
 CONF_PASSWORD = "password"
+# FrameIT v2. An entry has either this or the username and password, and that
+# is what decides which client it gets.
+CONF_API_TOKEN = "api_token"
 
 # Options-flow keys. The now-playing source is an entity_id rather than a
 # per-frame setting because the server fans one global now-playing state out

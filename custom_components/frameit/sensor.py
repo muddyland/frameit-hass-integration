@@ -13,14 +13,16 @@ from homeassistant.components.sensor import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import PERCENTAGE, UnitOfTemperature
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
+from .const import CONF_API_TOKEN, DOMAIN
 from .coordinator import FrameITCoordinator
 from .entity import FrameITEntity
+from .frame import agent_connected, has_agent
 
 
 # ---------------------------------------------------------------------------
@@ -94,7 +96,7 @@ SERVER_SENSOR_DESCRIPTIONS: tuple[FrameITServerSensorDescription, ...] = (
         name="Online agents",
         icon="mdi:robot",
         value_fn=lambda d: sum(
-            1 for f in d.get("frames", []) if f.get("agent_url")
+            1 for f in d.get("frames", []) if agent_connected(f)
         ),
     ),
     FrameITServerSensorDescription(
@@ -124,8 +126,9 @@ async def async_setup_entry(
     entities: list[SensorEntity] = []
 
     for frame in coordinator.data.get("frames", []):
-        entities.append(FrameITIPSensor(coordinator, frame))
-        if frame.get("agent_url"):
+        if CONF_API_TOKEN not in entry.data:
+            entities.append(FrameITIPSensor(coordinator, frame))
+        if has_agent(frame):
             entities.extend(
                 FrameITSensor(coordinator, frame, desc)
                 for desc in SENSOR_DESCRIPTIONS
@@ -136,7 +139,20 @@ async def async_setup_entry(
         for desc in SERVER_SENSOR_DESCRIPTIONS
     )
 
+    if CONF_API_TOKEN in entry.data:
+        _remove_ip_sensors(hass, entry)
     async_add_entities(entities)
+
+
+def _remove_ip_sensors(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Remove what an entry that moved to v2 still has of the v1 IP sensors.
+
+    v2 knows frames by id and doesn't report an address.
+    """
+    registry = er.async_get(hass)
+    for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if entity.domain == "sensor" and entity.unique_id.endswith("_ip"):
+            registry.async_remove(entity.entity_id)
 
 
 # ---------------------------------------------------------------------------
@@ -173,7 +189,7 @@ class FrameITSensor(FrameITEntity, SensorEntity):
 
 
 class FrameITIPSensor(FrameITEntity, SensorEntity):
-    """Sensor that exposes the frame's IP address."""
+    """Sensor that exposes the frame's IP address (FrameIT v1 only)."""
 
     _attr_name = "IP Address"
     _attr_icon = "mdi:ip-network"

@@ -9,8 +9,15 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import FrameITApiClient, FrameITConnectionError
+from .api import (
+    FrameITAuthError,
+    FrameITClient,
+    FrameITConnectionError,
+    FrameITNeedsTokenError,
+)
 from .const import DOMAIN, UPDATE_INTERVAL
+from .frame import agent_connected
+from .migration import async_create_token_issue, async_delete_token_issue
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -22,7 +29,7 @@ class FrameITCoordinator(DataUpdateCoordinator):
         self,
         hass: HomeAssistant,
         entry: ConfigEntry,
-        client: FrameITApiClient,
+        client: FrameITClient,
     ) -> None:
         super().__init__(
             hass,
@@ -36,12 +43,18 @@ class FrameITCoordinator(DataUpdateCoordinator):
     async def _async_update_data(self) -> dict:
         try:
             frames = await self.client.get_frames()
+        except FrameITAuthError as exc:
+            raise UpdateFailed(str(exc)) from exc
         except FrameITConnectionError as exc:
+            if isinstance(exc, FrameITNeedsTokenError):
+                # Upgraded while Home Assistant was running.
+                async_create_token_issue(self.hass, self.config_entry)
             raise UpdateFailed(f"Cannot connect to FrameIT: {exc}") from exc
+        async_delete_token_issue(self.hass, self.config_entry)
 
-        # Fetch agent info for all frames that have a registered agent,
+        # Fetch agent info for all frames whose agent can be reached,
         # in parallel to keep the poll fast.
-        agent_frames = [f for f in frames if f.get("agent_url")]
+        agent_frames = [f for f in frames if agent_connected(f)]
         if agent_frames:
             results = await asyncio.gather(
                 *[self._fetch_agent_info(f["id"]) for f in agent_frames],
