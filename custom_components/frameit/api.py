@@ -97,6 +97,12 @@ async def _is_v2_server(session: aiohttp.ClientSession, base_url: str) -> bool:
             allow_redirects=False,
             timeout=aiohttp.ClientTimeout(total=10),
         )
+        if 300 <= resp.status < 400:
+            # Usually http:// where a proxy wants https://. Not followed, as
+            # the requests with a token aren't either.
+            raise FrameITConnectionError(
+                f"{base_url} redirects to {resp.headers.get('Location')}"
+            )
         health = json.loads(await resp.text())
     except (aiohttp.ClientError, TimeoutError) as exc:
         raise FrameITConnectionError(f"Cannot reach {base_url}: {_reason(exc)}") from exc

@@ -103,6 +103,38 @@ Two details worth knowing:
   The server treats art older than that window as cleared, which is what makes
   a frame fall back to its normal rotation when Home Assistant stops reporting.
 
+## FrameIT v1 and v2
+
+The integration works with both versions of the FrameIT server. v2 is signed in
+to with an **API token**, v1 with the admin username and password.
+
+### When you upgrade the server to v2
+
+v2 doesn't accept the username and password any more, so the integration stops
+working until it has a token. Home Assistant then shows a repair issue,
+**FrameIT needs an API token**:
+
+1. In the FrameIT admin UI, open **Settings → API tokens** and create a token.
+   It is shown only once.
+2. In Home Assistant, open **Settings → Devices & Services → FrameIT →
+   Configure**, paste it into **New API token** and submit.
+
+Devices, entities and the now-playing settings are kept. The stored username and
+password are deleted. What is different with v2:
+
+- The entities that require the agent are unavailable until the v2 installer has
+  run on the frame's Pi. They come back by themselves, as long as you use
+  **Re-enroll this frame**: **Add frame** makes a new frame, and so a new device.
+- The **IP Address** sensor is removed. v2 doesn't track addresses.
+- **Online agents** counts the agents that are connected. With v1 it counts all
+  that were ever registered.
+
+The token has full admin rights on the FrameIT server, and Home Assistant stores
+it as it does other credentials: unencrypted, in its configuration directory and
+its backups. To replace a revoked token, do step 2 again with a new one.
+
+If you go back to a v1 server, delete the integration and add it again.
+
 ## Upgrading from 1.x
 
 Version 2.0.0 is a breaking change. In 1.x the integration faked now-playing by
@@ -149,7 +181,9 @@ pytest tests/
 
 1. **Settings → Devices & Services → Add Integration → FrameIT**
 2. Enter your FrameIT server URL (e.g. `http://192.168.1.10:5000`)
-3. Enter your FrameIT admin username and password
+3. For FrameIT v2, enter an API token, created in the FrameIT admin UI under
+   **Settings → API tokens**. For FrameIT v1, enter your admin username and
+   password instead.
 
 ## Automations
 
