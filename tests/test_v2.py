@@ -264,6 +264,14 @@ async def test_a_now_playing_timeout_is_a_connection_error(client, waiting_for):
         await client.post_now_playing("webhook-token", "playing")
 
 
+async def test_now_playing_redirects_are_not_followed(client, server, other_server):
+    path = "/api/now-playing"
+    server.redirects[path] = f"{other_server.url}{path}"
+    with pytest.raises(FrameITConnectionError, match="HTTP 301"):
+        await client.post_now_playing("webhook-token", "playing", title="Alien")
+    assert other_server.requests == []
+
+
 async def test_the_v1_client_recognises_a_v2_server(server):
     v1 = FrameITApiClient(server.url, MOCK_USERNAME, MOCK_PASSWORD)
     try:
