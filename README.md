@@ -134,9 +134,16 @@ Copy `custom_components/frameit/` into your
 
 ## Running the tests
 
-The test suite runs on **Python 3.14 or newer** — `requirements_test.txt` pins
-`pytest-homeassistant-custom-component`, which requires it and pulls in the
-matching Home Assistant release. Install it, then run `pytest tests/`.
+The test suite runs on **Python 3.14.2 or newer**, against the Home Assistant
+release pinned in `requirements_test.txt`. The Home Assistant pytest plugin is
+installed separately, without its dependencies, because it pins an older
+Home Assistant of its own:
+
+```sh
+pip install -r requirements_test.txt
+pip install --no-deps -r requirements_phacc.txt
+pytest tests/
+```
 
 ## Configuration
 

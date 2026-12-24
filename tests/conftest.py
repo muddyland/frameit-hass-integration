@@ -14,7 +14,27 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 
 # Load the HA test harness (hass fixture, MockConfigEntry, etc.)
 # Must be in the root conftest — pytest 7+ disallows it elsewhere.
-pytest_plugins = "pytest_homeassistant_custom_component"
+#
+# Its entry point is switched off in pytest.ini and it is loaded from here so
+# that these three modules come first: they patch HA's JSON, recorder and time
+# helpers, and importing any of them pulls in homeassistant before anything can
+# import the real httpx.
+from pytest_homeassistant_custom_component import patch_json  # noqa: E402,F401
+from pytest_homeassistant_custom_component import patch_recorder  # noqa: E402,F401
+from pytest_homeassistant_custom_component import patch_time  # noqa: E402,F401
+
+import homeassistant.components.logger as ha_logger  # noqa: E402
+
+# The plugin was built from Home Assistant 2026.10, where this helper still
+# lived in the package itself.
+if not hasattr(ha_logger, "_clear_logger_overwrites"):
+    from homeassistant.components.logger.helpers import (  # noqa: E402
+        _clear_logger_overwrites,
+    )
+
+    ha_logger._clear_logger_overwrites = _clear_logger_overwrites
+
+pytest_plugins = ["pytest_homeassistant_custom_component.plugins"]
 
 # ---------------------------------------------------------------------------
 # Mock data — mirrors what the FrameIT server API actually returns
