@@ -569,3 +569,15 @@ async def test_an_undecodable_now_playing_answer_does_not_fail_the_setup(
     ]
     assert logged in warning
     assert "webhook-token" not in caplog.text
+
+
+@pytest.mark.parametrize("content_type", ["text/html", "application/json"])
+async def test_an_undecodable_frames_answer_is_retried(
+    hass: HomeAssistant, server, caplog, content_type
+):
+    """A reverse proxy that lets only the health check through."""
+    server.frames_answer = {"body": b"<html>", "content_type": content_type}
+    entry = await _setup(hass, _v2_data(server))
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert "did not answer with JSON" in entry.reason
+    assert API_TOKEN not in caplog.text

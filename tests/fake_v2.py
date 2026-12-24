@@ -80,6 +80,9 @@ class FakeV2Server:
         self.token = API_TOKEN
         self.frames = copy.deepcopy(FRAMES)
         self.results = copy.deepcopy(RESULTS)
+        # Answers GET /api/frames instead of ``frames``, in the same form as
+        # ``now_playing`` below
+        self.frames_answer: dict | None = None
         # The answer to /api/now-playing, as arguments for web.Response
         self.now_playing: dict = {
             "body": b'{"ok": true}',
@@ -130,6 +133,8 @@ class FakeV2Server:
 
         parts = path.split("/")[2:]
         if (method, path) == ("GET", "/api/frames"):
+            if self.frames_answer is not None:
+                return web.Response(**self.frames_answer)
             return web.json_response(self.frames)
         if method == "PATCH" and parts[0] == "frames":
             return web.json_response(self.frames[0])
