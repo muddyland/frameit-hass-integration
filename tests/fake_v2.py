@@ -81,7 +81,8 @@ class FakeV2Server:
         self.frames = copy.deepcopy(FRAMES)
         self.results = copy.deepcopy(RESULTS)
         self.manifest_version = AGENT_VERSION
-        self.redirect_to: str | None = None
+        # path -> where a request for it is redirected
+        self.redirects: dict[str, str] = {}
         # (method, path, headers, parsed body or None) of every request
         self.requests: list[tuple[str, str, dict, object]] = []
 
@@ -107,8 +108,8 @@ class FakeV2Server:
         return response
 
     def _answer(self, method: str, path: str, headers) -> web.Response:
-        if self.redirect_to:
-            return web.Response(status=301, headers={"Location": self.redirect_to})
+        if path in self.redirects:
+            return web.Response(status=301, headers={"Location": self.redirects[path]})
         if path == "/api/healthz":
             if self.api is None:
                 return web.json_response({"error": "Not found"}, status=404)
