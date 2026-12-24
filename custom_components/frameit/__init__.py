@@ -94,12 +94,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "now_playing": reporter,
     }
 
+    # Before the platforms: what appears from here on may have come too late for
+    # them. A reload asked for during the setup waits until the setup is done.
+    if CONF_API_TOKEN in entry.data:
+        _reload_on_new_agents(hass, entry, coordinator)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await reporter.async_start()
 
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
-    if CONF_API_TOKEN in entry.data:
-        _reload_on_new_agents(hass, entry, coordinator)
     return True
 
 

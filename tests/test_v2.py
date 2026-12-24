@@ -29,6 +29,7 @@ from custom_components.frameit.api import (
     FrameITV2ApiClient,
 )
 from custom_components.frameit.const import DOMAIN
+from custom_components.frameit.now_playing import NowPlayingReporter
 from tests.conftest import MOCK_PASSWORD, MOCK_USERNAME
 from tests.fake_v2 import AGENT, API_TOKEN, NEW_AGENT_VERSION, FakeV2Server
 
@@ -537,6 +538,28 @@ async def test_entities_appear_when_an_agent_is_enrolled(hass: HomeAssistant, se
     server.frames[0]["agent"] = copy.deepcopy(AGENT)
     await _poll(hass)
     assert hass.states.get("switch.hall_display").state == "on"
+
+
+async def test_an_agent_enrolled_during_the_setup_gets_its_entities(
+    hass: HomeAssistant, server
+):
+    """The platforms are done by then, and only a reload adds entities."""
+    for frame in server.frames:
+        frame["agent"] = None
+    original = NowPlayingReporter.async_start
+
+    async def _start(self) -> None:
+        await original(self)
+        server.frames[0]["agent"] = copy.deepcopy(AGENT)
+        await hass.data[DOMAIN][ENTRY_ID]["coordinator"].async_refresh()
+
+    with patch.object(NowPlayingReporter, "async_start", _start):
+        entry = await _setup(hass, _v2_data(server))
+        await _poll(hass)
+    assert entry.state is ConfigEntryState.LOADED
+    assert hass.states.get("switch.hall_display") is not None
+    healthz = [r for r in server.requests if r[1] == "/api/healthz"]
+    assert len(healthz) == 2, "the setup and one reload"
 
 
 async def test_an_agent_going_offline_does_not_reload(hass: HomeAssistant, server):
