@@ -37,11 +37,20 @@ ISSUE = (DOMAIN, f"v1_credentials_{ENTRY_ID}")
 OPTIONS = {"now_playing_source": "", "now_playing_token": "webhook-token"}
 
 
-@pytest.fixture
-async def server(socket_enabled, aiohttp_server) -> FakeV2Server:
+async def _start(aiohttp_server) -> FakeV2Server:
     fake = FakeV2Server()
     fake.url = str((await aiohttp_server(fake.app())).make_url("")).rstrip("/")
     return fake
+
+
+@pytest.fixture
+async def server(socket_enabled, aiohttp_server) -> FakeV2Server:
+    return await _start(aiohttp_server)
+
+
+@pytest.fixture
+async def other_server(socket_enabled, aiohttp_server) -> FakeV2Server:
+    return await _start(aiohttp_server)
 
 
 @pytest.fixture
@@ -168,6 +177,20 @@ async def test_login_refuses_a_server_that_is_not_v2(client, server, api):
     assert len(server.requests) == 1, "the token must not be sent"
 
 
+@pytest.mark.parametrize("path", ["/api/healthz", "/api/frames"])
+async def test_redirects_are_not_followed(client, server, other_server, path):
+    """The token is for the configured server only.
+
+    The target is a working v2 server: with one that can't be reached, following
+    the redirect would end in a FrameITConnectionError too.
+    """
+    server.redirects[path] = f"{other_server.url}{path}"
+    with pytest.raises(FrameITConnectionError):
+        await client.login()
+    assert server.requests[-1][1] == path, "failed before the redirect"
+    assert other_server.requests == []
+
+
 async def test_an_error_message_never_contains_the_token(client):
     """repr() of aiohttp's response errors includes the request headers."""
     request = aiohttp.RequestInfo(
@@ -191,6 +214,15 @@ async def test_a_timeout_is_a_connection_error(client):
         pytest.raises(FrameITConnectionError, match="TimeoutError"),
     ):
         await client.get_frames()
+
+
+@pytest.mark.parametrize("call", ["get_system_info", "get_display", "get_services"])
+async def test_reading_from_an_agent_gives_up_early(client, call):
+    """Reads are part of every poll, where one stuck agent holds up all frames."""
+    session = client._ensure_session()
+    with patch.object(session, "request", wraps=session.request) as request:
+        assert await getattr(client, call)(1) is not None
+    assert request.call_args.kwargs["timeout"].total == 10
 
 
 async def test_now_playing_uses_its_own_token(client, server):
@@ -242,7 +274,11 @@ async def test_config_flow_with_both_stores_only_the_token(hass: HomeAssistant, 
     [
         ({"token": "another"}, {"api_token": API_TOKEN}, "invalid_token"),
         ({"api": None}, {"api_token": API_TOKEN}, "not_v2"),
-        ({"redirect_to": "https://x/"}, {"api_token": API_TOKEN}, "cannot_connect"),
+        (
+            {"redirects": {"/api/healthz": "https://x/"}},
+            {"api_token": API_TOKEN},
+            "cannot_connect",
+        ),
         ({}, {"username": "admin", "password": "secret"}, "token_required"),
         ({}, {}, "credentials_missing"),
         ({}, {"username": "admin"}, "credentials_missing"),
