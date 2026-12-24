@@ -207,7 +207,12 @@ class FrameITClient:
 
     async def get_frames(self) -> list[dict]:
         resp = await self._request("GET", "/api/frames")
-        return await resp.json()
+        try:
+            return await resp.json()
+        except (aiohttp.ClientError, ValueError) as exc:
+            raise FrameITConnectionError(
+                f"GET /api/frames did not answer with JSON: {_reason(exc)}"
+            ) from exc
 
     async def update_frame(self, frame_id: int, data: dict) -> None:
         await self._request("PATCH", f"/api/frames/{frame_id}", json=data)
