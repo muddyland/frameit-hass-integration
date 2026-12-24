@@ -80,6 +80,11 @@ class FakeV2Server:
         self.token = API_TOKEN
         self.frames = copy.deepcopy(FRAMES)
         self.results = copy.deepcopy(RESULTS)
+        # The answer to /api/now-playing, as arguments for web.Response
+        self.now_playing: dict = {
+            "body": b'{"ok": true}',
+            "content_type": "application/json",
+        }
         self.manifest_version = AGENT_VERSION
         # path -> where a request for it is redirected
         self.redirects: dict[str, str] = {}
@@ -120,7 +125,7 @@ class FakeV2Server:
             # The admin app, for any path: also for v1's /admin/login.
             return web.Response(text="<!doctype html><div id=app></div>")
         if path == "/api/now-playing":
-            return web.json_response({"ok": True})
+            return web.Response(**self.now_playing)
         if headers.get("Authorization") != f"Bearer {self.token}":
             return web.json_response({"detail": "not authenticated"}, status=401)
 
