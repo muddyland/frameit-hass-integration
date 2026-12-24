@@ -543,3 +543,29 @@ async def test_a_now_playing_timeout_does_not_fail_the_setup(
     await hass.async_block_till_done()
     [body] = server.sent("POST", "/api/now-playing")
     assert b"Aliens" in body
+
+
+@pytest.mark.parametrize(
+    ("status", "content_type", "body", "logged"),
+    [
+        (200, "text/html", b"<html>", "did not answer with JSON"),
+        (200, "application/json", b"<html>", "did not answer with JSON"),
+        (502, "text/html", b"err\xe9ur", "HTTP 502"),
+    ],
+)
+async def test_an_undecodable_now_playing_answer_does_not_fail_the_setup(
+    hass: HomeAssistant, server, caplog, status, content_type, body, logged
+):
+    """What a reverse proxy can send in FrameIT's place."""
+    server.now_playing = {"status": status, "content_type": content_type, "body": body}
+    hass.states.async_set("media_player.x", "playing", {"media_title": "Alien"})
+    options = {**OPTIONS, "now_playing_source": "media_player.x"}
+    entry = await _setup(hass, _v2_data(server), options=options)
+    assert entry.state is ConfigEntryState.LOADED
+    [warning] = [
+        message
+        for message in caplog.messages
+        if "Could not report now-playing to FrameIT" in message
+    ]
+    assert logged in warning
+    assert "webhook-token" not in caplog.text

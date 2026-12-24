@@ -325,11 +325,17 @@ class FrameITClient:
                 "the integration options."
             )
         if resp.status != 200:
-            body = await resp.text()
+            # An error page can be in any encoding; the status is what matters.
+            body = await resp.text(errors="replace")
             raise FrameITConnectionError(
                 f"now-playing webhook returned HTTP {resp.status}: {body[:200]}"
             )
-        return await resp.json()
+        try:
+            return await resp.json()
+        except (aiohttp.ClientError, ValueError) as exc:
+            raise FrameITConnectionError(
+                f"now-playing webhook did not answer with JSON: {_reason(exc)}"
+            ) from exc
 
 
 class FrameITApiClient(FrameITClient):
