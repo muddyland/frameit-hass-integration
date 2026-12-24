@@ -3,14 +3,16 @@
     "step": {
       "user": {
         "title": "Connect to FrameIT",
-        "description": "Enter the URL and admin credentials for your FrameIT server.",
+        "description": "Enter the URL of your FrameIT server. For FrameIT v2, add an API token. For FrameIT v1, add the admin username and password instead.",
         "data": {
           "url": "Server URL",
-          "username": "Username",
-          "password": "Password"
+          "api_token": "API token (FrameIT v2)",
+          "username": "Username (FrameIT v1)",
+          "password": "Password (FrameIT v1)"
         },
         "data_description": {
           "url": "e.g. http://192.168.1.10:5000",
+          "api_token": "Create one in the FrameIT admin UI, under Settings, API tokens. It is shown only once.",
           "username": "FrameIT admin username",
           "password": "FrameIT admin password"
         }
@@ -19,7 +21,11 @@
     "error": {
       "cannot_connect": "Unable to reach the FrameIT server. Check the URL and that the server is running.",
       "invalid_auth": "Invalid username or password.",
-      "unknown": "An unexpected error occurred."
+      "unknown": "An unexpected error occurred.",
+      "invalid_token": "FrameIT rejected the API token. Create a new one in the FrameIT admin UI, under Settings, API tokens.",
+      "not_v2": "This server is not running FrameIT v2, so it has no API tokens.",
+      "token_required": "This server runs FrameIT v2. Enter an API token instead of the username and password.",
+      "credentials_missing": "Enter an API token (FrameIT v2), or a username and password (FrameIT v1)."
     },
     "abort": {
       "already_configured": "This FrameIT server is already configured."
@@ -28,22 +34,34 @@
   "options": {
     "step": {
       "init": {
-        "title": "Now Playing",
-        "description": "Mirror a media player to any frame with its Now Playing switch turned on. The token authenticates Home Assistant to the FrameIT now-playing webhook; the server shows it only once, when it is generated.",
+        "title": "FrameIT options",
+        "description": "Mirror a media player to any frame with its Now Playing switch turned on. The webhook token authenticates Home Assistant to the FrameIT now-playing webhook; the server shows it only once, when it is generated.",
         "data": {
           "now_playing_source": "Media player",
           "now_playing_token": "Webhook token",
-          "generate_token": "Generate a new token"
+          "generate_token": "Generate a new token",
+          "api_token": "New API token (FrameIT v2)"
         },
         "data_description": {
           "now_playing_source": "The player whose artwork and track details are sent to FrameIT. Leave blank to turn now-playing reporting off.",
           "now_playing_token": "Paste an existing token, or tick the box below to have FrameIT generate one.",
-          "generate_token": "Mints a fresh token on the server and stores it here. This invalidates any token already in use."
+          "generate_token": "Mints a fresh token on the server and stores it here. This invalidates any token already in use.",
+          "api_token": "After an upgrade to FrameIT v2, or to replace a revoked token: create one in the FrameIT admin UI, under Settings, API tokens. Leave blank to change nothing."
         }
       }
     },
     "error": {
-      "token_failed": "FrameIT could not generate a token. Check that the server is reachable and try again."
+      "token_failed": "FrameIT could not generate a token. Check that the server is reachable and try again.",
+      "invalid_token": "FrameIT rejected the API token. Create a new one in the FrameIT admin UI, under Settings, API tokens.",
+      "not_v2": "This server is not running FrameIT v2, so it has no API tokens.",
+      "cannot_connect": "Unable to reach the FrameIT server. Check the URL and that the server is running.",
+      "unknown": "An unexpected error occurred."
+    }
+  },
+  "issues": {
+    "v1_credentials": {
+      "title": "FrameIT needs an API token",
+      "description": "The FrameIT server of **{title}** now runs v2, which no longer accepts the username and password that Home Assistant has for it.\n\n1. In the FrameIT admin UI, open Settings, API tokens, and create a token.\n2. In Home Assistant, open Settings, Devices & services, FrameIT, and select Configure.\n3. Paste the token into the New API token field and submit.\n\nYour devices, entities and now-playing settings are kept."
     }
   }
 }

@@ -6,6 +6,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
 from .coordinator import FrameITCoordinator
+from .frame import frame_name
 
 
 class FrameITEntity(CoordinatorEntity[FrameITCoordinator]):
@@ -21,10 +22,9 @@ class FrameITEntity(CoordinatorEntity[FrameITCoordinator]):
     def __init__(self, coordinator: FrameITCoordinator, frame: dict) -> None:
         super().__init__(coordinator)
         self._frame_id: int = frame["id"]
-        frame_name = frame.get("name") or frame["ip"]
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"{coordinator.config_entry.entry_id}_{frame['id']}")},
-            name=frame_name,
+            name=frame_name(frame),
             manufacturer="FrameIT",
             model="Raspberry Pi Frame",
             configuration_url=(
