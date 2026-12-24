@@ -10,6 +10,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import DOMAIN
 from .coordinator import FrameITCoordinator
 from .entity import FrameITEntity
+from .frame import has_agent
 
 _SERVICE_META: dict[str, tuple[str, str]] = {
     "frameit-agent": ("Agent Service", "mdi:robot"),
@@ -27,7 +28,7 @@ async def async_setup_entry(
         # Now-playing opt-in is a server-side flag, so it exists for every
         # frame whether or not an agent has registered.
         entities.append(FrameITNowPlayingSwitch(coordinator, frame))
-        if frame.get("agent_url"):
+        if has_agent(frame):
             entities.append(FrameITDisplaySwitch(coordinator, frame))
             for svc in _SERVICE_META:
                 entities.append(FrameITServiceSwitch(coordinator, frame, svc))

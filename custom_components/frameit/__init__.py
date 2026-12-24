@@ -8,12 +8,22 @@ import re
 from homeassistant.components import frontend
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
 from homeassistant.helpers.storage import Store
 
-from .api import FrameITApiClient, FrameITAuthError, FrameITConnectionError
-from .const import CONF_PASSWORD, CONF_URL, CONF_USERNAME, DOMAIN
+from .api import (
+    FrameITApiClient,
+    FrameITAuthError,
+    FrameITClient,
+    FrameITConnectionError,
+    FrameITNeedsTokenError,
+    FrameITV2ApiClient,
+)
+from .const import CONF_API_TOKEN, CONF_PASSWORD, CONF_URL, CONF_USERNAME, DOMAIN
 from .coordinator import FrameITCoordinator
+from .frame import has_agent
+from .migration import async_create_token_issue, async_delete_token_issue
 from .now_playing import NowPlayingReporter
 
 _LOGGER = logging.getLogger(__name__)
@@ -42,24 +52,34 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:  # pylint: dis
     return True
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Set up a FrameIT config entry."""
-    client = FrameITApiClient(
+def _create_client(entry: ConfigEntry) -> FrameITClient:
+    if CONF_API_TOKEN in entry.data:
+        return FrameITV2ApiClient(
+            base_url=entry.data[CONF_URL], api_token=entry.data[CONF_API_TOKEN]
+        )
+    return FrameITApiClient(
         base_url=entry.data[CONF_URL],
         username=entry.data[CONF_USERNAME],
         password=entry.data[CONF_PASSWORD],
     )
 
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Set up a FrameIT config entry."""
+    client = _create_client(entry)
+    # Runs after an unload and after a setup that failed, wherever it did.
+    entry.async_on_unload(client.close)
+
     try:
         await client.login()
     except FrameITAuthError as exc:
-        _LOGGER.error("FrameIT authentication failed: %s", exc)
-        await client.close()
-        return False
-    except FrameITConnectionError as exc:
-        _LOGGER.error("Cannot connect to FrameIT: %s", exc)
-        await client.close()
-        return False
+        raise ConfigEntryError(f"FrameIT authentication failed: {exc}") from exc
+    except (FrameITConnectionError, TimeoutError) as exc:
+        if isinstance(exc, FrameITNeedsTokenError):
+            async_create_token_issue(hass, entry)
+        # Retried, so that a server which is down for its upgrade to v2 while
+        # Home Assistant starts is still recognised when it comes back.
+        raise ConfigEntryNotReady(f"Cannot connect to FrameIT: {exc}") from exc
 
     coordinator = FrameITCoordinator(hass, entry, client)
     await coordinator.async_config_entry_first_refresh()
@@ -78,7 +98,37 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await reporter.async_start()
 
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+    if CONF_API_TOKEN in entry.data:
+        _reload_on_new_agents(hass, entry, coordinator)
     return True
+
+
+def _reload_on_new_agents(
+    hass: HomeAssistant, entry: ConfigEntry, coordinator: FrameITCoordinator
+) -> None:
+    """Reload the entry when a frame, or a frame's first agent, appears.
+
+    The platforms create their entities once, from the frames as they are at
+    setup. After an upgrade to v2 no frame has an agent until the installer has
+    run on its Pi, so without this the agent entities would stay away until
+    the next restart.
+    """
+
+    def _current() -> set[tuple[int, bool]]:
+        return {
+            (f["id"], has_agent(f)) for f in (coordinator.data or {}).get("frames", [])
+        }
+
+    known = _current()
+
+    @callback
+    def _check() -> None:
+        gained = _current() - known
+        # An agent that went away needs no new entities.
+        if any(agent or (fid, True) not in known for fid, agent in gained):
+            hass.config_entries.async_schedule_reload(entry.entry_id)
+
+    entry.async_on_unload(coordinator.async_add_listener(_check))
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -87,8 +137,12 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if unload_ok:
         data = hass.data[DOMAIN].pop(entry.entry_id)
         data["now_playing"].async_stop()
-        await data["client"].close()
     return unload_ok
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Clean up after an entry the user deleted."""
+    async_delete_token_issue(hass, entry)
 
 
 async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
